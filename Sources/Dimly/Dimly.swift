@@ -7,31 +7,31 @@ struct Editor: View {
         VStack(alignment:.leading,spacing:15) {
             if let v = panel.current {
                 HStack {
-                    Label(panel.hw.builtIn ? "Яркость MacBook" : "Яркость Dell · DDC/CI",systemImage:"sun.max.fill")
+                    Label(panel.hw.builtIn ? "MacBook brightness" : "Dell brightness · DDC/CI",systemImage:"sun.max.fill")
                     Spacer()
                     Text("\(Int(draft ?? Double(v)))%").font(.title2.monospacedDigit().weight(.medium))
                 }
                 Slider(value:Binding(get:{draft ?? Double(v)},set:{draft = $0}),in:5...100,step:1,onEditingChanged:{ editing in
                     if !editing, let next = draft { panel.manual(Int(next));draft = nil }
                 })
-                if panel.failed {Text("Нет ответа. Обнови список экранов.").foregroundStyle(.orange)}
+                if panel.failed {Text("Display not responding. Refresh the display list.").foregroundStyle(.orange)}
                 Divider()
-                Toggle("Автозатемнение",isOn:$panel.profile.enabled).toggleStyle(.switch).font(.headline)
+                Toggle("Auto-dim when idle",isOn:$panel.profile.enabled).toggleStyle(.switch).font(.headline)
                 VStack(spacing:12) {
                     ForEach(0..<3,id:\.self) { i in
                         HStack(spacing:10) {
-                            Stepper("\(panel.profile.minutes[i]) мин",value:$panel.profile.minutes[i],in:range(i)).frame(width:94)
+                            Stepper("\(panel.profile.minutes[i]) min",value:$panel.profile.minutes[i],in:range(i)).frame(width:94)
                             Slider(value:Binding(get:{Double(panel.profile.limits[i])},set:{panel.profile.limits[i] = Int($0)}),in:5...100,step:1)
                             Text("\(panel.profile.limits[i])%").frame(width:44,alignment:.trailing)
                         }.monospacedDigit()
                     }
                     Divider()
-                    Stepper("Плавный переход за \(panel.profile.fade) с",value:$panel.profile.fade,in:1...60)
+                    Stepper("Fade over \(panel.profile.fade) s",value:$panel.profile.fade,in:1...60)
                 }.padding(14).background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:14))
-                Text("Через указанное время без клавиатуры и мыши яркость снизится до заданного предела. При первом движении или нажатии вернётся прежняя яркость.")
+                Text("Each step limits brightness after the time shown. Move the pointer or press a key to restore your previous brightness.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             } else {
-                Text("Управление недоступно. Для Dell проверь DDC/CI и оставь подключённым один внешний экран.").fixedSize(horizontal:false,vertical:true)
+                Text("Brightness control unavailable. Make sure DDC/CI is on and the Dell S3225QC is your only external display.").fixedSize(horizontal:false,vertical:true)
             }
         }
     }
@@ -51,27 +51,27 @@ struct Content: View {
                 Text("Dimly").font(.title2.bold())
                 Spacer()
                 if model.paused {
-                    Button("Продолжить"){model.pauseUntil = .distantPast}
+                    Button("Resume"){model.pauseUntil = .distantPast}
                 } else {
                     Menu {
                         ForEach([15,30,60,120],id:\.self){ min in
-                            Button("На \(min) мин"){model.pauseUntil = Date().addingTimeInterval(Double(min*60));model.restore()}
+                            Button("For \(min) min"){model.pauseUntil = Date().addingTimeInterval(Double(min*60));model.restore()}
                         }
-                    } label:{Label("Пауза",systemImage:"pause.circle")}.fixedSize()
+                    } label:{Label("Pause",systemImage:"pause.circle")}.fixedSize()
                 }
-                Button {model.reload()} label:{Image(systemName:"arrow.clockwise")}.buttonStyle(.plain).help("Обновить экраны")
+                Button {model.reload()} label:{Image(systemName:"arrow.clockwise")}.buttonStyle(.plain).help("Refresh displays")
             }
             if let active = model.panels.first(where:{$0.id==selected}) ?? model.panels.first {
-                Picker("Экран",selection:Binding(get:{active.id},set:{selected = $0})) {
+                Picker("Display",selection:Binding(get:{active.id},set:{selected = $0})) {
                     ForEach(model.panels){ p in Text(p.name).tag(p.id) }
                 }.labelsHidden().pickerStyle(.segmented)
                 Editor(panel:active).id(active.id)
             }
             Divider()
             HStack {
-                Toggle("Запускать при входе",isOn:Binding(get:{model.login},set:{_ in model.toggleLogin()}))
+                Toggle("Open at login",isOn:Binding(get:{model.login},set:{_ in model.toggleLogin()}))
                 Spacer()
-                Button("Выйти"){NSApp.terminate(nil)}.buttonStyle(.plain).foregroundStyle(.secondary)
+                Button("Quit Dimly"){NSApp.terminate(nil)}.buttonStyle(.plain).foregroundStyle(.secondary)
             }
             if !model.loginError.isEmpty {Text(model.loginError).font(.caption)}
         }.padding(20).frame(width:390).tint(.teal)

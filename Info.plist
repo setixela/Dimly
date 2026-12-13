@@ -2,6 +2,7 @@
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>local.solovyev.Dimly</string>
 <key>CFBundleExecutable</key><string>Dimly</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleName</key><string>Dimly</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>

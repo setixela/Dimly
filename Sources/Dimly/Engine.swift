@@ -113,7 +113,7 @@ final class Controller: NSObject, ObservableObject {
         do {
             if login {try SMAppService.mainApp.unregister()}
             else {try SMAppService.mainApp.register()}
-            loginError = SMAppService.mainApp.status == .requiresApproval ? "Разреши запуск в системных настройках входа" : ""
+            loginError = SMAppService.mainApp.status == .requiresApproval ? "Allow Dimly to open at login in System Settings." : ""
         } catch {loginError = error.localizedDescription}
         login = SMAppService.mainApp.status == .enabled
     }
