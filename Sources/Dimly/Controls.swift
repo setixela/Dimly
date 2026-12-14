@@ -16,11 +16,13 @@ struct NumberBox: View {
   @Binding var value: Int
   var unit = "%"
   var large = false
+  var idleTime = false
+  private var shown: String { idleTime ? IdleTime.display(value) : String(value) }
   @State private var edit: String?
   @State private var hover = false
   @FocusState private var focus: Bool
   func submit() {
-    if let edit, let number = Int(edit) {
+    if let edit, let number = idleTime ? IdleTime.ticks(edit) : Int(edit) {
       value = min(range.upperBound, max(range.lowerBound, number))
     }
     edit = nil
@@ -31,7 +33,7 @@ struct NumberBox: View {
         TextField(
           "",
           text: Binding(
-            get: { edit ?? "" }, set: { edit = String($0.filter { $0.isNumber }.prefix(3)) })
+            get: { edit ?? "" }, set: { edit = idleTime ? $0 : String($0.filter { $0.isNumber }.prefix(3)) })
         )
         .textFieldStyle(.plain).multilineTextAlignment(.trailing)
         .focused($focus).onAppear { focus = true }
@@ -40,11 +42,11 @@ struct NumberBox: View {
         .accessibilityLabel(label)
       } else {
         Button {
-          edit = String(value)
+          edit = shown
         } label: {
-          Text("\(value)").frame(maxWidth: .infinity, alignment: .trailing).contentShape(
+          Text(shown).frame(maxWidth: .infinity, alignment: .trailing).contentShape(
             Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(label).accessibilityValue("\(value) \(unit)")
+        }.buttonStyle(.plain).accessibilityLabel(label).accessibilityValue("\(shown) \(unit)")
           .onKeyPress(.upArrow) {
             value = min(value + 1, range.upperBound)
             return .handled
@@ -55,15 +57,15 @@ struct NumberBox: View {
           }
       }
       Text(unit).font(.system(size: large ? 12 : 11, weight: .medium)).foregroundStyle(Color.quiet)
-        .onTapGesture { edit = String(value) }
+        .onTapGesture { edit = shown }
     }
     .font(.system(size: large ? 15 : 12, weight: .medium).monospacedDigit())
-    .frame(width: large ? 50 : (unit == "%" ? 40 : 50), height: 22)
+    .frame(width: idleTime ? 75 : (large || unit != "%" ? 50 : 40), height: 22)
     .background(
       hover || edit != nil ? Color.primary.opacity(0.07) : .clear,
       in: RoundedRectangle(cornerRadius: 5)
     )
-    .onHover { hover = $0 }.help("Click to edit \(label.lowercased())")
+    .onHover { hover = $0 }.help(idleTime ? "Enter minutes or m:ss. ↑/↓ changes by 30 seconds." : "Click to edit \(label.lowercased())")
   }
 }
 

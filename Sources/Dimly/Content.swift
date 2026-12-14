@@ -235,8 +235,10 @@ struct Dimming: View {
       ForEach(0..<3, id: \.self) { i in
         HStack(spacing: 12) {
           NumberBox(
-            label: "Step \(i+1) idle time", range: range(i), value: $panel.profile.minutes[i],
-            unit: "min")
+            label: "Step \(i+1) idle time", range: range(i), value: Binding(
+              get: { Int(panel.profile.minutes[i] * 2) },
+              set: { panel.profile.minutes[i] = Double($0) / 2 }),
+            unit: "min", idleTime: true)
           Meter(label: "Step \(i+1) limit", minValue: 5, value: $panel.profile.limits[i])
         }
       }
@@ -246,7 +248,7 @@ struct Dimming: View {
     }
   }
   func range(_ i: Int) -> ClosedRange<Int> {
-    let m = panel.profile.minutes
-    return (i == 0 ? 1 : m[i - 1] + 1)...(i == 2 ? 240 : m[i + 1] - 1)
+    let m = panel.profile.minutes.map { Int($0 * 2) }
+    return (i == 0 ? 1 : m[i - 1] + 1)...(i == 2 ? 480 : m[i + 1] - 1)
   }
 }
