@@ -4,12 +4,18 @@ import IOKit
 protocol DisplayDevice: AnyObject {
   var builtIn: Bool { get }
   var id: UInt32 { get }
+  func discoverControls() -> Capabilities?
+  func normalized(_ value: Int, for control: Control) -> Int
   func read(_ control: Control) -> Int?
   func write(_ percent: Int, to control: Control) -> Bool
 }
 
+extension DisplayDevice {
+  func discoverControls() -> Capabilities? { nil }
+  func normalized(_ value: Int, for control: Control) -> Int { value }
+}
+
 final class Hardware: DisplayDevice {
-  private typealias Create = @convention(c) (CFAllocator?, io_service_t) -> UnsafeRawPointer?
   private typealias Transfer =
     @convention(c) (UnsafeRawPointer, UInt32, UInt32, UnsafeMutableRawPointer, UInt32) -> Int32
   private typealias Get = @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
@@ -19,39 +25,33 @@ final class Hardware: DisplayDevice {
     "/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_NOW)
   let id: UInt32
   let builtIn: Bool
-  private var av: UnsafeRawPointer?
-  init(_ id: UInt32, single: Bool) {
+  private let bus: AVBus?
+  private var av: UnsafeRawPointer? { bus?.handle }
+  private var capabilities: Capabilities?
+  private var maxima = [Control: Int]()
+  private var requested = false
+  init(_ id: UInt32, bus: AVBus?) {
     self.id = id
     builtIn = CGDisplayIsBuiltin(id) != 0
-    guard !builtIn, single, CGDisplayVendorNumber(id) == 4268, CGDisplayModelNumber(id) == 53685,
-      let io, let fn = dlsym(io, "IOAVServiceCreateWithService")
-    else { return }
-    var it: io_iterator_t = 0
-    guard IOServiceGetMatchingServices(0, IOServiceMatching("DCPAVServiceProxy"), &it) == 0 else {
-      return
-    }
-    defer { IOObjectRelease(it) }
-    var found = false
-    while case let s = IOIteratorNext(it), s != 0 {
-      defer { IOObjectRelease(s) }
-      guard
-        IORegistryEntryCreateCFProperty(s, "Location" as CFString, nil, 0)?.takeRetainedValue()
-          as? String == "External"
-      else { continue }
-      if found {
-        releaseAV()
-        return
-      }
-      found = true
-      av = unsafeBitCast(fn, to: Create.self)(nil, s)
-    }
+    self.bus = bus
   }
-  private func releaseAV() {
-    if let av { Unmanaged<AnyObject>.fromOpaque(av).release() }
-    av = nil
+  func discoverControls() -> Capabilities? {
+    guard !requested, let av, let io, let f = dlsym(io, "IOAVServiceReadI2C") else {
+      return capabilities
+    }
+    requested = true
+    let started = ProcessInfo.processInfo.systemUptime
+    capabilities = Capabilities.load { offset in
+      guard ProcessInfo.processInfo.systemUptime - started < 2.5 else { return nil }
+      guard self.send([0x83, 0xf3, UInt8(offset >> 8), UInt8(offset & 255)]) else { return nil }
+      usleep(80000)
+      var r = [UInt8](repeating: 0, count: 38)
+      guard unsafeBitCast(f, to: Transfer.self)(av, 0x37, 0, &r, 38) == 0 else { return nil }
+      return r
+    }
+    return capabilities
   }
   deinit {
-    releaseAV()
     if let io { dlclose(io) }
     if let ds { dlclose(ds) }
   }
@@ -80,13 +80,18 @@ final class Hardware: DisplayDevice {
       usleep(80000)
       var reply = [UInt8](repeating: 0, count: 11)
       if unsafeBitCast(f, to: Transfer.self)(av, 0x37, 0, &reply, 11) == 0,
-        let value = control.decode(reply)
+        let result = control.reading(reply)
       {
-        return value
+        maxima[control] = result.maximum
+        return result.value
       }
       usleep(60000)
     }
     return nil
+  }
+  func normalized(_ value: Int, for control: Control) -> Int {
+    guard !control.choices, let max = maxima[control], max > 0 else { return value }
+    return (((max * value + 50) / 100) * 100 + max / 2) / max
   }
   func write(_ percent: Int, to control: Control = .brightness) -> Bool {
     guard control.canWrite(percent), CGDisplayIsOnline(id) != 0 else { return false }
@@ -96,46 +101,12 @@ final class Hardware: DisplayDevice {
       }
       return unsafeBitCast(f, to: SetValue.self)(id, Float(percent) / 100) == 0
     }
-    let ok = send([0x84, 3, control.rawValue, 0, UInt8(percent)])
+    guard let maximum = maxima[control],
+      let code = control.encode(
+        percent, maximum: maximum, allowed: capabilities?.options[control] ?? [])
+    else { return false }
+    let ok = send([0x84, 3, control.rawValue, UInt8(code >> 8), UInt8(code & 255)])
     usleep(60000)
     return ok
-  }
-}
-
-enum Control: UInt8, CaseIterable {
-  case brightness = 0x10
-  case volume = 0x62
-  case contrast = 0x12
-  case sharpness = 0x87
-  case color = 0x14
-  case red = 0x16
-  case green = 0x18
-  case blue = 0x1a
-  case input = 0x60
-  case hours = 0xc0
-
-  var title: String { String(describing: self).capitalized }
-  static let colors = [
-    (5, "6500 K"), (8, "9300 K"), (1, "Native"), (11, "Preset B"), (12, "Preset C"),
-  ]
-  static let inputs = [(27, "USB-C"), (17, "HDMI")]
-  func canWrite(_ value: Int) -> Bool {
-    switch self {
-    case .input: return Self.inputs.contains { $0.0 == value }
-    case .color: return Self.colors.contains { $0.0 == value }
-    case .hours: return false
-    default: return (0...100).contains(value)
-    }
-  }
-  func decode(_ r: [UInt8]) -> Int? {
-    guard r.count == 11, r.prefix(4).elementsEqual([110, 136, 2, 0]),
-      r[4] == rawValue, r.reduce(UInt8(0x50), ^) == 0
-    else { return nil }
-    let value = Int(r[8]) * 256 + Int(r[9])
-    switch self {
-    case .input, .color: return canWrite(Int(r[9])) ? Int(r[9]) : nil
-    case .hours: return value < 65535 ? value : nil
-    default: return r[6] == 0 && r[7] == 100 && canWrite(value) ? value : nil
-    }
   }
 }

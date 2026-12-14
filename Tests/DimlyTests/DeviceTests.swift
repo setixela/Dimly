@@ -18,7 +18,7 @@ final class DeviceTests: XCTestCase {
     XCTAssertEqual(Control.hours.decode(packet([192, 0, 255, 255, 1, 16])), 272)
     XCTAssertEqual(Control.input.decode(packet([96, 0, 27, 27, 27, 27])), 27)
     XCTAssertFalse(Control.hours.canWrite(1))
-    XCTAssertFalse(Control.input.canWrite(12))
+    XCTAssertNil(Control.input.encode(12, maximum: 27, allowed: [17, 27]))
   }
   func testNightAndAppRules() {
     var settings = Automation()

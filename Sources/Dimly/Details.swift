@@ -13,16 +13,18 @@ struct Picture: View {
           Spacer()
           Picker("Color preset", selection: Binding(get: { color }, set: { panel.set(.color, $0) }))
           {
-            ForEach(Control.colors, id: \.0) { value, name in Text(name).tag(value) }
+            ForEach(panel.choices[.color] ?? [], id: \.self) { value in
+              Text(Control.color.label(value)).tag(value)
+            }
           }.labelsHidden().fixedSize()
         }
       }
-      if panel.values[.red] != nil {
+      if [.red, .green, .blue].contains(where: { panel.values[$0] != nil }) {
         DisclosureGroup("RGB gain", isExpanded: $rgb) {
           ForEach([Control.red, .green, .blue], id: \.self) {
             HardwareRow(panel: panel, control: $0)
           }
-          Text("Some presets lock RGB. If needed, select Custom Color on the Dell.")
+          Text("Some presets lock RGB. If needed, choose a custom mode on the display.")
             .foregroundStyle(Color.quiet).fixedSize(horizontal: false, vertical: true)
         }
       }
@@ -33,7 +35,7 @@ struct Picture: View {
             horizontal: false, vertical: true)
           HStack {
             Button("Cancel") { pending = nil }
-            Button("Switch to \(next==17 ? "HDMI" : "USB-C")") {
+            Button("Switch to \(Control.input.label(next))") {
               pending = nil
               panel.set(.input, next)
             }
@@ -45,7 +47,9 @@ struct Picture: View {
             Picker(
               "Input", selection: Binding(get: { input }, set: { if $0 != input { pending = $0 } })
             ) {
-              ForEach(Control.inputs, id: \.0) { code, label in Text(label).tag(code) }
+              ForEach(panel.choices[.input] ?? [], id: \.self) { code in
+                Text(Control.input.label(code)).tag(code)
+              }
             }.labelsHidden().fixedSize()
           }
         }
@@ -133,7 +137,7 @@ struct Usage: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 7) {
       if let h = panel.values[.hours] {
-        metric("Monitor hours", "\(h) h").help("Reported by Dell via DDC/CI")
+        metric("Monitor hours", "\(h) h").help("Reported by the display via DDC/CI")
       }
       metric("Awake this session", duration(panel.awakeMinutes))
       metric("At 80% brightness or higher", duration(panel.brightMinutes))

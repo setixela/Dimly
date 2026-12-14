@@ -50,13 +50,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
   static func main() {
     let app = NSApplication.shared
     if CommandLine.arguments.contains("--probe") {
-      let screens = NSScreen.screens
-      let ids = screens.compactMap {
-        ($0.deviceDescription[.init("NSScreenNumber")] as? NSNumber)?.uint32Value
-      }
-      let single = ids.filter { CGDisplayIsBuiltin($0) == 0 }.count == 1
-      for id in ids {
-        let hw = Hardware(id, single: single)
+      for device in ScreenDevice.discover() {
+        let hw = device.hardware
+        let id = hw.id
         let v = hw.read()
         print(id, v as Any)
         if !hw.builtIn, let v, v >= 10 {

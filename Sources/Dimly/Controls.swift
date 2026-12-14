@@ -161,7 +161,7 @@ struct HardwareRow: View {
                 ? "speaker.slash.fill" : (v < 45 ? "speaker.wave.1.fill" : "speaker.wave.2.fill")
             )
             .frame(width: 21, height: 24).contentShape(Rectangle())
-          }.buttonStyle(.plain).help(v == 0 ? "Restore volume" : "Mute Dell speakers")
+          }.buttonStyle(.plain).help(v == 0 ? "Restore volume" : "Mute monitor speakers")
             .accessibilityLabel(v == 0 ? "Unmute" : "Mute")
         } else if control == .brightness {
           Image(systemName: "sun.max.fill").frame(width: 21).accessibilityHidden(true)

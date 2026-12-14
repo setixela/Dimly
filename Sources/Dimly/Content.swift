@@ -57,7 +57,7 @@ struct Content: View {
               "Pause automation on all displays")
           }
           Menu {
-            Button("Refresh displays") { model.panels.forEach { $0.refresh() } }
+            Button("Refresh displays") { model.reload() }
             Toggle(
               "Open at login",
               isOn: Binding(get: { model.login }, set: { _ in model.toggleLogin() }))
@@ -65,8 +65,8 @@ struct Content: View {
               "Global shortcuts", isOn: Binding(get: { model.hotkeys }, set: { model.setKeys($0) }))
             Section("Control + Option") {
               Text("↑ ↓   Brightness under pointer")
-              Text("← →   Dell volume")
-              Text("M   Mute Dell")
+              Text("← →   Monitor volume")
+              Text("M   Mute monitor")
             }
             Divider()
             Button("Quit Dimly") { NSApp.terminate(nil) }.keyboardShortcut("q")
@@ -95,10 +95,20 @@ struct PanelView: View {
   @State private var naming = false
   @State private var name = ""
   @FocusState private var focused: Bool
-  private var pages: [Page] { Page.allCases.filter { $0 != .picture || !panel.hw.builtIn } }
+  private var pages: [Page] { Page.allCases.filter { $0 != .picture || panel.hasPicture } }
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       if panel.current != nil {
+        if panel.software {
+          HStack {
+            Text("Software dimming").foregroundStyle(Color.quiet)
+              .help(
+                "No hardware brightness response. This dims the image without changing the backlight."
+              )
+            Spacer()
+            Button("Reset") { panel.set(.brightness, 100) }.buttonStyle(.plain)
+          }
+        }
         HardwareRow(panel: panel, control: .brightness)
         HardwareRow(panel: panel, control: .volume)
         presets
@@ -136,7 +146,7 @@ struct PanelView: View {
         Text(
           panel.hw.builtIn
             ? "Couldn’t read screen brightness."
-            : "Enable DDC/CI on the Dell S3225QC and connect only one external display."
+            : "Check DDC/CI in the display menu and reconnect."
         ).fixedSize(horizontal: false, vertical: true)
         Button("Retry") { panel.refresh() }
       }
