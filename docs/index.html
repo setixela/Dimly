@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dimly · Every screen, just right</title>
+<meta name="description" content="Dimly is a macOS menu bar app that keeps each monitor at the brightness you chose and dims it gently when you step away.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <a class="brand" href="./" aria-label="Dimly home">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+      <path d="M6 22a10 10 0 0 1 20 0" />
+      <path d="M16 6v3M7.5 9.5l2.1 2.1M24.5 9.5l-2.1 2.1M3 22h26M9 26h14" />
+    </svg>
+    <span>Dimly</span>
+  </a>
+  <nav class="links" aria-label="Project">
+    <a href="https://github.com/setixela/Dimly">Source</a>
+    <button id="theme" class="theme" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
+        <g class="sun"><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></g>
+      </svg>
+    </button>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero" aria-labelledby="title">
+    <div class="copy">
+      <p class="eyebrow">Menu bar app for macOS</p>
+      <h1 id="title">Every screen, just&nbsp;right.</h1>
+      <p class="lede">Adjust each display from your Mac’s menu bar. Dimly remembers your brightness when you reconnect and dims idle screens in stages.</p>
+      <a class="download" href="https://github.com/setixela/Dimly/releases/download/v0.4.0/Dimly-0.4.0-arm64.zip">
+        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 3v10M5.5 8.5 10 13l4.5-4.5M4 16.5h12" /></svg>
+        Download Dimly 0.4.0
+      </a>
+      <p class="meta">macOS 14 or later · Apple silicon · <a href="https://github.com/setixela/Dimly/releases/tag/v0.4.0">Release notes</a></p>
+    </div>
+
+    <figure class="scene">
+      <svg class="land" viewBox="0 0 600 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" class="sky-top" />
+            <stop offset="0.62" class="sky-low" />
+          </linearGradient>
+          <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+            <stop offset="0" class="glow-in" />
+            <stop offset="1" class="glow-out" />
+          </radialGradient>
+        </defs>
+        <rect width="600" height="520" fill="url(#sky)" />
+        <g class="rise">
+          <circle cx="470" cy="232" r="150" fill="url(#glow)" />
+          <circle class="sun" cx="470" cy="232" r="54" />
+          <g class="rays">
+            <path d="M470 150v-22M412 174l-15-15M528 174l15-15M388 232h-22M552 232h22" />
+          </g>
+        </g>
+        <path class="far" d="M0 262c48-18 92-30 138-26 40 4 66 20 104 18 46-2 70-26 118-24 44 2 70 22 112 26 50 4 84-12 128-10v86H0Z" />
+        <rect class="sea" x="0" y="296" width="600" height="80" />
+        <g class="shimmer">
+          <path d="M422 312h96M440 326h60M452 340h36M462 354h16" />
+        </g>
+        <path class="mid" d="M0 336c40-22 86-44 140-40 46 3 70 30 110 34 30 3 48-8 70-8v168H0Z" />
+        <path class="mid soft" d="M600 330c-44-14-90-26-132-18-36 7-56 30-94 34-22 2-40-4-54-2v176h280Z" />
+        <path class="near" d="M0 410c70-30 140-48 220-40 80 8 120 40 200 40 70 0 120-24 180-34v144H0Z" />
+        <path class="near deep" d="M0 466c90-24 190-30 300-18 110 12 200 4 300-14v86H0Z" />
+      </svg>
+      <div class="window">
+        <img class="shot day" src="dimly.png" width="336" height="280" alt="Dimly’s menu bar panel for a studio monitor: brightness at 68 percent, volume at 35 percent, Work, Night and Cinema presets, and auto-dim steps of 55 percent after 5 minutes, 35 percent after 15 and 20 percent after 30.">
+        <img class="shot night" src="dimly-night.png" width="336" height="280" alt="Dimly’s menu bar panel for a studio monitor: brightness at 68 percent, volume at 35 percent, Work, Night and Cinema presets, and auto-dim steps of 55 percent after 5 minutes, 35 percent after 15 and 20 percent after 30.">
+      </div>
+    </figure>
+  </section>
+
+  <section class="features" aria-label="Features">
+    <div>
+      <h2>Remembered per monitor</h2>
+      <p>Used your monitor with another computer? Dimly restores your last setting when you reconnect it to your Mac.</p>
+    </div>
+    <div>
+      <h2>Staged idle dimming</h2>
+      <p>Choose three brightness levels and when to fade to each one. Move the pointer or type to bring the light back.</p>
+    </div>
+    <div>
+      <h2>Rules for apps and night</h2>
+      <p>Set a nighttime limit or keep the screen bright while a specific app is in front.</p>
+    </div>
+    <div>
+      <h2>Signed automatic updates</h2>
+      <p>Dimly verifies updates before installing them. Turn off automatic updates or check manually in settings.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Dimly 0.4.0 · Hardware control via DDC/CI with software dimming as a fallback.</p>
+  <p><a href="https://github.com/setixela/Dimly">github.com/setixela/Dimly</a></p>
+</footer>
+</body>
+</html>
