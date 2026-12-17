@@ -3,6 +3,7 @@ import SwiftUI
 
 final class Delegate: NSObject, NSApplicationDelegate {
   let model = Controller()
+  let updates = Updates()
   let pop = NSPopover()
   var item: NSStatusItem!
   var reminder: AnyCancellable?
@@ -14,6 +15,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
       return
     }
     model.start()
+    updates.start()
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button?.image = NSImage(
       systemSymbolName: "sun.horizon.fill", accessibilityDescription: "Dimly")
@@ -27,7 +29,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         due ? "Dimly · Four hours awake. Consider display sleep." : "Dimly"
     }
     pop.behavior = .transient
-    let host = NSHostingController(rootView: Content(model: model))
+    let host = NSHostingController(rootView: Content(model: model, updates: updates))
     host.sizingOptions = [.preferredContentSize]
     pop.contentViewController = host
     if CommandLine.arguments.contains("--show") { toggle() }

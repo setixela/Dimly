@@ -9,6 +9,7 @@ enum Page: String, CaseIterable {
 
 struct Content: View {
   @ObservedObject var model: Controller
+  @ObservedObject var updates: Updates
   @AppStorage("screen") private var selected = ""
   @State var page: Page = .dimming
   var body: some View {
@@ -63,6 +64,16 @@ struct Content: View {
               isOn: Binding(get: { model.login }, set: { _ in model.toggleLogin() }))
             Toggle(
               "Global shortcuts", isOn: Binding(get: { model.hotkeys }, set: { model.setKeys($0) }))
+            if updates.available {
+              Divider()
+              Button("Check for Updates…") {
+                NSApp.activate(ignoringOtherApps: true)
+                updates.check()
+              }
+              Toggle(
+                "Automatic updates",
+                isOn: Binding(get: { updates.automatic }, set: { updates.setAutomatic($0) }))
+            }
             Section("Control + Option") {
               Text("↑ ↓   Brightness under pointer")
               Text("← →   Monitor volume")

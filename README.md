@@ -22,6 +22,16 @@ Install Xcode with the Swift toolchain, then run the following commands from the
 
 To edit the project in Xcode, open Package.swift.
 
+The build downloads Sparkle 2.11.0 through Swift Package Manager (pinned by checksum) and embeds `Sparkle.framework` in `Dimly.app/Contents/Frameworks`. `build.sh` signs the app ad hoc for local use.
+
+## Updates
+
+Dimly 0.4.0 and later update themselves with [Sparkle](https://sparkle-project.org). By default, Dimly checks for updates automatically, downloads them and installs them when it quits. Open the gear menu to choose **Check for Updates…** or turn **Automatic updates** off and on.
+
+- Updates come from the `appcast.xml` attached to the latest GitHub release. The feed and every archive must carry an EdDSA signature matching the public key in `Info.plist`, and the feed must name Dimly's bundle identifier. Dimly checks the archive before unpacking it and rejects unsigned or mismatched feeds.
+- The appcast and archives are release assets and are not stored in this repository.
+- Updates run only from the app bundle. `swift run`, tests and `--probe` never contact the feed.
+
 ## Quick controls
 
 Click the sun in the menu bar and choose a display by name. Drag a slider or click its number to type an exact value. On a display with volume control, click the speaker to set volume to zero and click again to restore it.
@@ -31,6 +41,16 @@ Click the sun in the menu bar and choose a display by name. Drag a slider or cli
 - **Picture** appears when picture controls are available. Available controls depend on the monitor’s replies. Before switching inputs, make sure you can use the monitor buttons to return to your Mac.
 - **Rules** can cap brightness between two local hours. Add a running app to override idle dimming while it is in front. For voice workflows or video, choose **Keep bright**. The night limit still applies. Voice and playback alone do not reset the idle timer.
 - **Usage** shows time awake and time at or above 80% in this session. Sleep, display reconfiguration or quitting starts a new session. An optional four-hour reminder changes the menu bar icon. The monitor’s reported usage hours are independent of these counters. Dimly does not run pixel maintenance.
+
+### Remembered brightness
+
+Dimly remembers the last hardware brightness you chose for each external monitor and keeps it after disconnecting, reconnecting, waking or relaunching. If another computer changes the same monitor, for example from 42% to 95%, Dimly sets it back to 42% when the monitor returns to the Mac and uses 42% as the baseline for idle dimming and limits.
+
+- Only your own choices count: the slider, a typed number, a preset you select and the brightness shortcuts. Choosing the value that is already shown also counts. Idle dimming, night and app limits, the automatic restore, readings from the monitor and software dimming never change the remembered value.
+- Until you choose a brightness in Dimly, a monitor keeps its own setting.
+- If the monitor does not answer right after connecting, Dimly shows software dimming, checks again a few times over about 15 seconds, rediscovers the connection and then restores the remembered value. Each write is checked by reading the value back and retried a limited number of times. Changing brightness yourself in the meantime cancels the restore.
+- Dimly restores the value once per connection. If the monitor keeps a different value, Dimly shows an error instead of retrying. Changes made by another computer while the monitor stays connected to the Mac are not undone.
+- Built-in displays keep using macOS brightness and are not restored.
 
 The pause menu suspends automation on all displays. Manual controls remain available. macOS display sleep settings still apply.
 

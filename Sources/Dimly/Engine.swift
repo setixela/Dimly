@@ -1,6 +1,26 @@
 import ServiceManagement
 import SwiftUI
 
+// Injectable delays keep the DDC recovery bounded and testable.
+struct PanelTiming {
+  // Pause between a write and its readback.
+  var settle = 0.38
+  // Waits before each further attempt to reapply the saved brightness.
+  var restore: [Double] = [0.5, 1, 2, 4]
+  // Waits before re-reading a display that did not answer DDC at connection.
+  var probe: [Double] = [1, 2, 4, 8]
+  // Waits before rediscovering a display that is still on software dimming.
+  var recover: [Double] = [3, 6, 12]
+}
+
+// Cancellation that the I/O queue can check without waiting for the main thread.
+final class Ticket {
+  private let lock = NSLock()
+  private var cancelled = false
+  var valid: Bool { lock.withLock { !cancelled } }
+  func cancel() { lock.withLock { cancelled = true } }
+}
+
 final class Panel: ObservableObject, Identifiable {
   let id: String
   let name: String
@@ -17,6 +37,10 @@ final class Panel: ObservableObject, Identifiable {
   @Published private(set) var loading = true
   @Published private(set) var original: Int?
   @Published private(set) var activeRule: String?
+  // Last brightness the user chose by hand. Only manual paths write it.
+  @Published private(set) var preferred: Int?
+  // Saved brightness that is being reapplied after a connection.
+  @Published private(set) var pendingPreference: Int?
   @Published private(set) var awakeMinutes = 0
   @Published private(set) var brightMinutes = 0
   private var awakeSeconds = 0.0
@@ -35,6 +59,10 @@ final class Panel: ObservableObject, Identifiable {
   private var verification = [Control: DispatchWorkItem]()
   private var generation = 0
   private var scanning = false
+  private var ticket: Ticket?
+  private var preferenceChecked = false
+  private let timing: PanelTiming
+  static func preferenceKey(_ id: String) -> String { "manual-brightness-" + id }
   var current: Int? { values[.brightness] }
   var reminder: Bool { automation.remind && awakeMinutes >= 240 }
   @Published private(set) var software = false
@@ -54,11 +82,20 @@ final class Panel: ObservableObject, Identifiable {
     }
   }
 
-  init(hw: DisplayDevice, id: String, name: String, defaults: UserDefaults) {
+  init(
+    hw: DisplayDevice, id: String, name: String, defaults: UserDefaults,
+    timing: PanelTiming = PanelTiming()
+  ) {
     self.hw = hw
     self.id = id
     self.name = name
     self.defaults = defaults
+    self.timing = timing
+    if !hw.builtIn, let saved = defaults.object(forKey: Self.preferenceKey(id)) as? Int,
+      (0...100).contains(saved)
+    {
+      preferred = saved
+    }
     profile =
       defaults.data(forKey: id).flatMap { try? JSONDecoder().decode(Profile.self, from: $0) }
       ?? Profile()
@@ -83,8 +120,12 @@ final class Panel: ObservableObject, Identifiable {
     read(.brightness) { [weak self] in
       guard let self, self.generation == token else { return }
       if self.current == nil {
+        // Temporary fallback. DDC may answer once the monitor has settled.
         self.software = true
         self.values[.brightness] = 100
+        if !self.hw.builtIn { self.probe(0, token) }
+      } else {
+        self.applyPreference()
       }
       self.queue.async { [weak self, hw = self.hw] in
         let info = hw.discoverControls()
@@ -146,15 +187,22 @@ final class Panel: ObservableObject, Identifiable {
     guard !finished, let previous = values[key], key.canWrite(value) else { return }
     if key.choices && !(capabilities?.options[key] ?? []).contains(value) { return }
     if key == .brightness { restoring = nil }
+    // A restore write may already be on the I/O queue. A manual choice must still be written
+    // after it, even when it equals the value shown.
+    let superseding = key == .brightness && !automatic && pendingPreference != nil
     if !automatic {
       error = nil
       if key == .brightness {
         original = nil
         end = -1
         lastFailure = 0
+        // A manual choice, including the current value, supersedes a pending restore.
+        ticket?.cancel()
+        pendingPreference = nil
+        if !software && !hw.builtIn { remember(value) }
       }
     }
-    guard previous != value else { return }
+    guard previous != value || superseding else { return }
     if key == .volume && previous > 0 { lastVolume = previous }
     versions[key, default: 0] += 1
     let version = versions[key]!
@@ -189,10 +237,90 @@ final class Panel: ObservableObject, Identifiable {
           }
         }
         self.verification[key] = check
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.38, execute: check)
+        DispatchQueue.main.asyncAfter(deadline: .now() + self.timing.settle, execute: check)
       }
     }
   }
+  private func remember(_ value: Int) {
+    preferred = value
+    defaults.set(value, forKey: Self.preferenceKey(id))
+  }
+  private func after(_ delay: Double, _ work: @escaping () -> Void) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+  }
+  // Re-read a display that did not answer at connection, a bounded number of times.
+  private func probe(_ attempt: Int, _ token: Int) {
+    guard attempt < timing.probe.count else { return }
+    after(timing.probe[attempt]) { [weak self] in
+      guard let self, self.generation == token, self.software else { return }
+      self.queue.async { [weak self, hw = self.hw] in
+        let value = hw.read(.brightness)
+        DispatchQueue.main.async { [weak self] in
+          guard let self, self.generation == token, self.software else { return }
+          guard let value else { return self.probe(attempt + 1, token) }
+          self.shade.clear()
+          self.software = false
+          // Software dimming state must never become a hardware baseline.
+          self.original = nil
+          self.end = -1
+          self.lastStep = nil
+          self.restoring = nil
+          self.restoreRetries = 0
+          self.versions[.brightness, default: 0] += 1
+          self.values[.brightness] = value
+          self.applyPreference()
+        }
+      }
+    }
+  }
+  // Once per connection, bring the hardware back to the last manual choice.
+  private func applyPreference() {
+    guard !preferenceChecked, !hw.builtIn, !software, !finished else { return }
+    preferenceChecked = true
+    guard let target = preferred, current != target else { return }
+    let token = Ticket()
+    ticket = token
+    pendingPreference = target
+    reapply(target, 0, token, generation)
+  }
+  private func live(_ token: Ticket, _ gen: Int) -> Bool {
+    !finished && generation == gen && token.valid
+  }
+  private func reapply(_ target: Int, _ attempt: Int, _ token: Ticket, _ gen: Int) {
+    guard live(token, gen) else { return }
+    // Discard replies from reads that started before this write.
+    versions[.brightness, default: 0] += 1
+    queue.async { [weak self, hw] in
+      // Skip a write that a manual change or reconnection made stale while queued.
+      let wrote = token.valid && hw.write(target, to: .brightness)
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.live(token, gen) else { return }
+        self.after(self.timing.settle) { [weak self] in
+          guard let self, self.live(token, gen) else { return }
+          self.queue.async { [weak self, hw] in
+            let result = hw.read(.brightness)
+            let expected = hw.normalized(target, for: .brightness)
+            DispatchQueue.main.async { [weak self] in
+              guard let self, self.live(token, gen) else { return }
+              if let result { self.values[.brightness] = result }
+              if wrote && result == expected {
+                self.pendingPreference = nil
+              } else if attempt < self.timing.restore.count {
+                self.after(self.timing.restore[attempt]) { [weak self] in
+                  self?.reapply(target, attempt + 1, token, gen)
+                }
+              } else {
+                // Give up for this connection instead of fighting the monitor.
+                self.pendingPreference = nil
+                self.failure(.brightness, "couldn’t restore \(target)%")
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  var needsRoute: Bool { !hw.builtIn && software && !finished }
   func mute() { set(.volume, values[.volume] == 0 ? lastVolume : 0) }
   func adjust(_ key: Control, _ delta: Int) {
     if let v = values[key] { set(key, min(100, max(key == .brightness ? 5 : 0, v + delta))) }
@@ -227,6 +355,7 @@ final class Panel: ObservableObject, Identifiable {
   }
   func finish() {
     finished = true
+    ticket?.cancel()
     shade.clear()
     generation += 1
     verification.values.forEach { $0.cancel() }
@@ -249,6 +378,8 @@ final class Panel: ObservableObject, Identifiable {
     if value >= 80 { brightSeconds += elapsed }
     if awakeMinutes != Int(awakeSeconds / 60) { awakeMinutes = Int(awakeSeconds / 60) }
     if brightMinutes != Int(brightSeconds / 60) { brightMinutes = Int(brightSeconds / 60) }
+    // Neither poll nor dim while the saved choice is being reapplied.
+    if pendingPreference != nil { return }
     if !software && original == nil && now - lastCheck > 15 && !scanning
       && (profile.enabled || automation.evening || !automation.rules.isEmpty)
     {
@@ -295,6 +426,16 @@ final class Controller: NSObject, ObservableObject {
   @Published var pauseUntil = Date.distantPast
   @Published var reminder = false
   @Published var hotkeys = false
+  struct Found {
+    let hw: DisplayDevice
+    let key, name: String
+  }
+  var discover: () -> [Found] = {
+    ScreenDevice.discover().map { Found(hw: $0.hardware, key: $0.key, name: $0.name) }
+  }
+  var defaults = UserDefaults.standard
+  var timing = PanelTiming()
+  private var recovery: DispatchWorkItem?
   private let shortcuts = Shortcuts()
   private var frontmost: String?
   private var lastHour = 0
@@ -352,23 +493,62 @@ final class Controller: NSObject, ObservableObject {
   }
   @objc func sleep() {
     reloadTask?.cancel()
+    recovery?.cancel()
     sleeping = true
     panels.forEach { $0.finish() }
   }
   @objc func changed() {
     sleeping = true
     reloadTask?.cancel()
+    recovery?.cancel()
     let task = DispatchWorkItem { [weak self] in self?.reload() }
     reloadTask = task
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: task)
   }
   func restore() { panels.forEach { $0.restore() } }
   func reload() {
+    recovery?.cancel()
     panels.forEach { $0.finish() }
-    panels = ScreenDevice.discover().map {
-      Panel(hw: $0.hardware, id: $0.key, name: $0.name, defaults: .standard)
+    panels = discover().map {
+      Panel(hw: $0.hw, id: $0.key, name: $0.name, defaults: defaults, timing: timing)
     }
     sleeping = false
+    scheduleRecovery(0)
+  }
+  // An AV service can be missing or stale right after connection. Rediscover a few times
+  // and replace only displays whose new route actually answers.
+  private func scheduleRecovery(_ attempt: Int) {
+    // The first check runs while panels may still be reading their displays.
+    guard attempt < timing.recover.count,
+      attempt == 0 || panels.contains(where: \.needsRoute)
+    else { return }
+    let task = DispatchWorkItem { [weak self] in self?.recover(attempt) }
+    recovery = task
+    DispatchQueue.main.asyncAfter(deadline: .now() + timing.recover[attempt], execute: task)
+  }
+  private func recover(_ attempt: Int) {
+    guard !sleeping, let task = recovery else { return }
+    guard panels.contains(where: \.needsRoute) else { return scheduleRecovery(attempt + 1) }
+    let found = discover()
+    let candidates = panels.filter(\.needsRoute).compactMap { panel in
+      found.first { $0.key == panel.id && $0.hw.routed }.map { (panel, $0) }
+    }
+    guard !candidates.isEmpty else { return scheduleRecovery(attempt + 1) }
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let ready = candidates.filter { $0.1.hw.read(.brightness) != nil }
+      DispatchQueue.main.async { [weak self] in
+        guard let self, !task.isCancelled, !self.sleeping else { return }
+        for (old, new) in ready {
+          guard old.needsRoute, let i = self.panels.firstIndex(where: { $0 === old }) else {
+            continue
+          }
+          old.finish()
+          self.panels[i] = Panel(
+            hw: new.hw, id: new.key, name: old.name, defaults: self.defaults, timing: self.timing)
+        }
+        self.scheduleRecovery(attempt + 1)
+      }
+    }
   }
   func tick() {
     if sleeping { return }

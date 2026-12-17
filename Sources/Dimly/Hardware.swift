@@ -4,6 +4,8 @@ import IOKit
 protocol DisplayDevice: AnyObject {
   var builtIn: Bool { get }
   var id: UInt32 { get }
+  // False when no DDC route was matched to the display.
+  var routed: Bool { get }
   func discoverControls() -> Capabilities?
   func normalized(_ value: Int, for control: Control) -> Int
   func read(_ control: Control) -> Int?
@@ -11,6 +13,7 @@ protocol DisplayDevice: AnyObject {
 }
 
 extension DisplayDevice {
+  var routed: Bool { true }
   func discoverControls() -> Capabilities? { nil }
   func normalized(_ value: Int, for control: Control) -> Int { value }
 }
@@ -27,6 +30,7 @@ final class Hardware: DisplayDevice {
   let builtIn: Bool
   private let bus: AVBus?
   private var av: UnsafeRawPointer? { bus?.handle }
+  var routed: Bool { builtIn || bus != nil }
   private var capabilities: Capabilities?
   private var maxima = [Control: Int]()
   private var requested = false
